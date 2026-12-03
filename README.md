@@ -1,6 +1,6 @@
 # Tiny GST Engine ⚡ & Desktop Engine v2.0
 
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
+[![License: CC BY-NC 4.0](https://img.shields.io/badge/License-CC_BY--NC_4.0-lightgrey.svg)](https://creativecommons.org/licenses/by-nc/4.0/)
 [![Accuracy: 95.95% F1](https://img.shields.io/badge/Entity_F1-95.95%25_(Desktop_v2.0)-brightgreen.svg)](BENCHMARK_REPORT.md)
 [![Model Size](https://img.shields.io/badge/Desktop_INT8-107.66_MB-orange.svg)](https://github.com/sanprat/GstEngine/releases/tag/v2.0.0-desktop-95)
 [![Mobile Model](https://img.shields.io/badge/Mobile_INT8-13.17_MB-yellow.svg)](smoke_run_v8/model_int8.onnx)
@@ -11,7 +11,7 @@
 > 
 > • **v2.0 Desktop Engine**: Full LayoutLM INT8 ONNX (107.66 MB), **95.95% Entity F1**, sub-150ms execution on desktop CPUs, 100% offline.  
 > • **v1.0 Mobile Prototype**: Distilled 13.17 MB model for low-end mobile edge OCR demonstrations.  
-> • *Zero cloud API fees, 100% DPDP Act compliant, and free for commercial use.*
+> • *Zero cloud API fees, 100% DPDP Act compliant, and free for non-commercial use.*
 
 ---
 
@@ -199,7 +199,7 @@ python test_dedup.py
 ├── tally_xml.py                # TallyPrime XML voucher generator with cross-vendor REMOTEID
 ├── gst_validator.py            # Indian GST mathematical & rule validator
 ├── BENCHMARK_REPORT.md         # Full comparative benchmark report
-└── LICENSE                     # Apache 2.0 (Free for Commercial Use)
+└── LICENSE                     # CC BY-NC 4.0 (Non-Commercial Use Only)
 ```
 
 ---
@@ -225,11 +225,10 @@ The model is trained on a mix of sources:
 
 **Privacy note:** a portion of the labeled training corpus (`gst_smoke_dataset.jsonl`, 199 pages / 40 vendors) is derived from the authors' own real invoices and is **intentionally not redistributed**. Published metrics in `BENCHMARK_REPORT.md` and `data/benchmark_results.json` were computed on that private held-out set; to reproduce the harness on your own data, supply a labeled JSONL at `data/gst_smoke_dataset.jsonl`.
 
-## 📄 License & Commercial Use
+## 📄 License
 
-This project and all model weights (`model_int8.onnx`) are released under the **[Apache License 2.0](LICENSE)**.
+This project and all model weights (`model_int8.onnx`, `model_desktop_int8.onnx`) are released under the **[Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)](LICENSE)**.
 
-**You are completely free to:**
-- Use this model in commercial and enterprise applications.
-- Embed the ONNX model into proprietary Android, iOS, or desktop software.
-- Modify, distribute, and build commercial services on top of GstEngine with zero royalties or license fees.
+**Under this license:**
+- **Share & Adapt** — You are free to copy, redistribute, and build upon the material for **non-commercial purposes**, provided you give appropriate attribution.
+- **Non-Commercial Only** — You may **not** use the code or model weights for commercial purposes, paid services, or proprietary products without explicit written permission from the author.
