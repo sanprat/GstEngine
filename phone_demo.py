@@ -15,6 +15,8 @@ import argparse, base64, json, os, re, sys, tempfile, time, traceback
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_PATH = os.path.join(BASE_DIR, "data", "gst_smoke_dataset.jsonl")
 V4_DIR = os.path.join(BASE_DIR, "eval", "smoke_run_v4")
+if not os.path.isdir(V4_DIR):
+    V4_DIR = os.path.join(BASE_DIR, "smoke_run_v8")
 BENCH_DIR = os.path.join(BASE_DIR, "external", "gst-sample-invoices")
 
 # ---------------- model / tokenizer (lazy) ----------------

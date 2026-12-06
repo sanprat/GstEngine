@@ -1,0 +1,14 @@
+{
+  "name": "gstengine-desktop",
+  "private": true,
+  "version": "2.0.0",
+  "description": "GstEngine Desktop App (Tauri v2)",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.2.0"
+  }
+}

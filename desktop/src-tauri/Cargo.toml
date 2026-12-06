@@ -1,0 +1,19 @@
+[package]
+name = "gstengine-desktop"
+version = "2.0.0"
+description = "Offline Indian GST Invoice Scanner & TallyPrime Push"
+authors = ["sanprat"]
+edition = "2021"
+
+[lib]
+name = "gstengine_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-shell = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
