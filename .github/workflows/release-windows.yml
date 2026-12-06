@@ -65,7 +65,7 @@ jobs:
       - name: Generate Windows app icon
         run: |
           New-Item -ItemType Directory -Force -Path desktop/src-tauri/icons | Out-Null
-       python -c "from PIL import Image, ImageDraw; img=Image.new('RGBA',(256,256),(79,124,255,255)); d=ImageDraw.Draw(img); d.rounded_rectangle((24,24,232,232),36,fill=(11,16,32,255)); img.save('desktop/src-tauri/icons/icon.ico', sizes=[(256,256),(128,128),(64,64),(32,32),(16,16)])"
+          python -c "from PIL import Image, ImageDraw; img=Image.new('RGBA',(256,256),(79,124,255,255)); d=ImageDraw.Draw(img); d.rounded_rectangle((24,24,232,232),36,fill=(11,16,32,255)); img.save('desktop/src-tauri/icons/icon.ico', sizes=[(256,256),(128,128),(64,64),(32,32),(16,16)])"
       - name: Install Tauri CLI & build Windows installer
         working-directory: desktop
         run: |
