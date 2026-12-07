@@ -22,6 +22,7 @@
   "bundle": {
     "active": true,
     "targets": ["nsis", "msi"],
+    "icon": ["icons/icon.ico"],
     "externalBin": [
       "binaries/gst-backend"
     ],
