@@ -34,18 +34,19 @@ jobs:
 
       - name: Build Python sidecar binary (gst-backend)
         run: |
-          New-Item -ItemType Directory -Force -Path desktop/src-tauri/binaries | Out-Null
-          pyinstaller --noconfirm --onefile --windowed `
-            --name gst-backend-x86_64-pc-windows-msvc `
-            --distpath desktop/src-tauri/binaries `
-            --add-data "desktop_models;desktop_models" `
-            --add-data "smoke_run_v8;smoke_run_v8" `
-            --add-data "tokenizer.model;." `
-            --add-data "vocab.txt;." `
-            --hidden-import uvicorn.logging `
-            --hidden-import uvicorn.loops.auto `
-            --hidden-import uvicorn.protocols.http.auto `
-            --hidden-import uvicorn.lifespan.on `
+            New-Item -ItemType Directory -Force -Path desktop/src-tauri/binaries | Out-Null
+            pyinstaller --noconfirm --onefile --windowed `
+              --paths . `
+              --name gst-backend-x86_64-pc-windows-msvc `
+              --distpath desktop/src-tauri/binaries `
+              --add-data "desktop_models;desktop_models" `
+              --add-data "smoke_run_v8;smoke_run_v8" `
+              --add-data "tokenizer.model;." `
+              --add-data "vocab.txt;." `
+              --hidden-import uvicorn.logging `
+              --hidden-import uvicorn.loops.auto `
+              --hidden-import uvicorn.protocols.http.auto `
+              --hidden-import uvicorn.lifespan.on `
             --hidden-import phone_demo `
             --hidden-import phone_capture `
             --hidden-import extract_to_tally `
