@@ -14,6 +14,7 @@ jobs:
     runs-on: windows-latest
     env:
       PYTHONIOENCODING: utf-8
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -26,28 +27,25 @@ jobs:
       - name: Install Python dependencies & PyInstaller
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install fastapi uvicorn python-multipart easyocr pillow pyinstaller
+          pip install fastapi uvicorn python-multipart pymupdf numpy pillow onnxruntime tokenizers rapidocr-onnxruntime pyinstaller
 
       - name: Fetch v2.0 Desktop ONNX Model
         run: python fetch_model.py
 
       - name: Build Python sidecar binary (gst-backend)
         run: |
-            New-Item -ItemType Directory -Force -Path desktop/src-tauri/binaries | Out-Null
-            pyinstaller --noconfirm --onefile --windowed `
-              --paths . `
-              --name gst-backend-x86_64-pc-windows-msvc `
-              --distpath desktop/src-tauri/binaries `
-              --add-data "desktop_models;desktop_models" `
-              --add-data "smoke_run_v8;smoke_run_v8" `
-              --add-data "tokenizer.model;." `
-              --add-data "vocab.txt;." `
-              --hidden-import uvicorn.logging `
-              --hidden-import uvicorn.loops.auto `
-              --hidden-import uvicorn.protocols.http.auto `
-              --hidden-import uvicorn.lifespan.on `
-            --hidden-import phone_demo `
+          New-Item -ItemType Directory -Force -Path desktop/src-tauri/binaries | Out-Null
+          pyinstaller --noconfirm --onefile --windowed `
+            --paths . `
+            --paths desktop `
+            --name gst-backend-x86_64-pc-windows-msvc `
+            --distpath desktop/src-tauri/binaries `
+            --collect-all rapidocr_onnxruntime `
+            --hidden-import uvicorn.logging `
+            --hidden-import uvicorn.loops.auto `
+            --hidden-import uvicorn.protocols.http.auto `
+            --hidden-import uvicorn.lifespan.on `
+            --hidden-import backend_onnx `
             --hidden-import phone_capture `
             --hidden-import extract_to_tally `
             --hidden-import tally_xml `
@@ -63,10 +61,12 @@ jobs:
 
       - name: Set up Rust stable
         uses: dtolnay/rust-toolchain@stable
+
       - name: Generate Windows app icon
         run: |
           New-Item -ItemType Directory -Force -Path desktop/src-tauri/icons | Out-Null
           python -c "from PIL import Image, ImageDraw; img=Image.new('RGBA',(256,256),(79,124,255,255)); d=ImageDraw.Draw(img); d.rounded_rectangle((24,24,232,232),36,fill=(11,16,32,255)); img.save('desktop/src-tauri/icons/icon.ico', sizes=[(256,256),(128,128),(64,64),(32,32),(16,16)])"
+
       - name: Install Tauri CLI & build Windows installer
         working-directory: desktop
         run: |
