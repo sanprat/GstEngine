@@ -113,7 +113,7 @@
 
     async function checkHealth() {
       try {
-        const r = await fetch(`${API}/api/info`);
+        const r = await fetch(`${API}/api/info`, { signal: AbortSignal.timeout(2000) });
         if (r.ok) {
           const info = await r.json();
           $('backendPill').textContent = 'Backend: Ready';
@@ -126,7 +126,7 @@
       }
 
       try {
-        const r = await fetch(`${API}/api/tally/ping`);
+        const r = await fetch(`${API}/api/tally/ping`, { signal: AbortSignal.timeout(2000) });
         const j = await r.json();
         if (j.ok) {
           $('tallyPill').textContent = 'Tally (:9000): Connected';
@@ -142,7 +142,7 @@
     }
 
     setInterval(checkHealth, 4000);
-    checkHealth();
+    setTimeout(checkHealth, 800);
 
     const dropZone = $('dropZone');
     const fileInput = $('fileInput');

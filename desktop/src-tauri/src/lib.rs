@@ -11,10 +11,15 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         .manage(SidecarState(Mutex::new(None)))
         .setup(|app| {
-            let sidecar = app.shell().sidecar("gst-backend")?;
-            let (_rx, child) = sidecar.spawn()?;
-            let state = app.state::<SidecarState>();
-            *state.0.lock().unwrap() = Some(child);
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                if let Ok(sidecar) = handle.shell().sidecar("gst-backend") {
+                    if let Ok((_rx, child)) = sidecar.spawn() {
+                        let state = handle.state::<SidecarState>();
+                        *state.0.lock().unwrap() = Some(child);
+                    }
+                }
+            });
             Ok(())
         })
         .build(tauri::generate_context!())

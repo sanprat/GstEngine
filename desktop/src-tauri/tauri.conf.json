@@ -23,6 +23,10 @@
     "active": true,
     "targets": ["nsis", "msi"],
     "icon": ["icons/icon.ico"],
+    "resources": {
+      "../../desktop_models": "desktop_models",
+      "../../vocab.txt": "vocab.txt"
+    },
     "externalBin": [
       "binaries/gst-backend"
     ],
