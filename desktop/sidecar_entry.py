@@ -1,5 +1,6 @@
 """PyInstaller sidecar entrypoint for GstEngine Desktop (lightweight ONNX)."""
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -21,6 +22,7 @@ if DESKTOP_DIR.is_dir() and str(DESKTOP_DIR) not in sys.path:
 os.chdir(ROOT)
 
 import uvicorn
+from fastapi.responses import JSONResponse
 import backend_onnx
 import phone_capture
 
@@ -38,6 +40,53 @@ def api_info():
         "lan_ip": ip,
         "capture_url": f"http://{ip}:{port}/capture",
     }
+
+
+@backend_onnx.app.post("/api/xml/save")
+async def api_xml_save(payload: dict):
+    """Save Tally XML directly to the user's Downloads folder (reliable in WebView2)."""
+    xml = payload.get("xml", "")
+    if not xml:
+        return JSONResponse({"ok": False, "error": "No XML provided"}, status_code=400)
+    downloads = Path.home() / "Downloads"
+    downloads.mkdir(parents=True, exist_ok=True)
+    out_path = downloads / "tally_voucher.xml"
+    out_path.write_text(xml, encoding="utf-8")
+    return JSONResponse({"ok": True, "path": str(out_path)})
+
+
+@backend_onnx.app.post("/api/tally/push")
+async def api_tally_push(payload: dict):
+    """Push XML to TallyPrime :9000 with optional date override and parsed Tally status."""
+    from tally_client import parse_result, post_xml
+
+    host = os.environ.get("TALLY_HOST", "127.0.0.1")
+    port = int(os.environ.get("TALLY_PORT", "9000"))
+    xml = payload.get("xml", "")
+    override_date = re.sub(r"[^0-9]", "", str(payload.get("override_date", "")))
+
+    if not xml:
+        return JSONResponse({"ok": False, "error": "No XML provided"}, status_code=400)
+
+    if len(override_date) == 8:
+        xml = re.sub(r"<DATE>[^<]*</DATE>", f"<DATE>{override_date}</DATE>", xml)
+        xml = re.sub(r"<EFFECTIVEDATE>[^<]*</EFFECTIVEDATE>", f"<EFFECTIVEDATE>{override_date}</EFFECTIVEDATE>", xml)
+
+    try:
+        resp = post_xml(xml, host=host, port=port)
+        res = parse_result(resp)
+        if res["errors"]:
+            return JSONResponse({"ok": False, "error": " | ".join(res["errors"])}, status_code=400)
+        created = sum(int(x) for x in res["created"] if str(x).isdigit())
+        altered = sum(int(x) for x in res["altered"] if str(x).isdigit())
+        ignored = sum(int(x) for x in res["ignored"] if str(x).isdigit())
+        return JSONResponse({
+            "ok": True,
+            "detail": f"Tally imported — Created: {created}, Altered: {altered}, Ignored: {ignored}",
+            "result": res,
+        })
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": f"Tally unreachable at {host}:{port}: {e}"}, status_code=502)
 
 
 def main():

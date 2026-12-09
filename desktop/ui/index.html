@@ -39,7 +39,11 @@
       padding: 10px 16px; border-radius: 8px; border: 1px solid var(--line);
       background: var(--card); color: var(--txt); font-weight: 600; cursor: pointer;
     }
-    .btn.primary { background: var(--acc); border-color: var(--acc); }
+    .btn.primary { background: var(--acc); border-color: var(--acc); color: #fff; }
+    .btn.success { background: #16a34a; border-color: #16a34a; color: #fff; }
+    .btn.success:hover:not(:disabled) { background: #15803d; border-color: #15803d; }
+    .btn.danger { background: #dc2626; border-color: #dc2626; color: #fff; }
+    .btn.danger:hover:not(:disabled) { background: #b91c1c; border-color: #b91c1c; }
     .btn:disabled { opacity: 0.45; cursor: not-allowed; }
     .actions { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -91,9 +95,15 @@
         <strong>2. Extracted GST Fields</strong>
         <div id="fieldsEmpty" class="sub" style="margin-top:8px;">No invoice scanned yet.</div>
         <table id="fieldsTable" style="margin-top:8px; display:none;"><tbody></tbody></table>
+        <div style="margin-top:12px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <label for="voucherDate" class="sub">Voucher Date (YYYYMMDD):</label>
+          <input id="voucherDate" type="text" placeholder="e.g. 20260401" style="background:#090d1a;color:#e8ecf8;border:1px solid #2a3350;border-radius:6px;padding:6px 10px;width:120px;font-family:ui-monospace,Consolas,monospace;" />
+          <button id="eduDateBtn" class="btn" style="padding:6px 10px;font-size:12px;" type="button">Use EDU Date (20260401)</button>
+        </div>
         <div class="actions">
           <button id="pushBtn" class="btn primary" disabled>Push to TallyPrime (:9000)</button>
-          <button id="downloadBtn" class="btn" disabled>Save Tally XML</button>
+          <button id="downloadBtn" class="btn success" disabled>Save Tally XML</button>
+          <button id="clearBtn" class="btn danger" disabled>Delete / Undo Scan</button>
         </div>
         <div id="tallyStatus" class="sub" style="margin-top:8px;"></div>
       </div>
@@ -175,9 +185,12 @@
         $('scanStatus').textContent = `Extracted ${data.fields?.length || 0} fields from ${file.name}`;
         renderFields(data.fields || []);
         currentXml = data.xml || '';
+        const dateMatch = currentXml.match(/<DATE>(\d{8})<\/DATE>/);
+        $('voucherDate').value = dateMatch ? dateMatch[1] : '';
         $('xmlPreview').textContent = currentXml || (data.xml_error ? `XML Error: ${data.xml_error}` : 'No XML generated');
         $('pushBtn').disabled = !currentXml;
         $('downloadBtn').disabled = !currentXml;
+        $('clearBtn').disabled = false;
       } catch (err) {
         $('scanStatus').textContent = `Scan failed: ${err.message}`;
       }
@@ -202,14 +215,34 @@
       }
     }
 
+    $('eduDateBtn').onclick = () => {
+      $('voucherDate').value = '20260401';
+    };
+
+    $('clearBtn').onclick = () => {
+      currentXml = '';
+      $('fileInput').value = '';
+      $('scanStatus').textContent = '';
+      $('tallyStatus').textContent = '';
+      $('voucherDate').value = '';
+      $('fieldsTable').querySelector('tbody').innerHTML = '';
+      $('fieldsTable').style.display = 'none';
+      $('fieldsEmpty').style.display = 'block';
+      $('xmlPreview').textContent = 'XML will appear here after scanning an invoice.';
+      $('pushBtn').disabled = true;
+      $('downloadBtn').disabled = true;
+      $('clearBtn').disabled = true;
+    };
+
     $('pushBtn').onclick = async () => {
       if (!currentXml) return;
       $('tallyStatus').textContent = 'Pushing voucher to TallyPrime...';
       try {
-        const r = await fetch(`${API}/api/tally`, {
+        const overrideDate = $('voucherDate').value.trim();
+        const r = await fetch(`${API}/api/tally/push`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ xml: currentXml, voucher_type: 'Purchase' })
+          body: JSON.stringify({ xml: currentXml, override_date: overrideDate })
         });
         const j = await r.json();
         $('tallyStatus').textContent = j.ok ? `Success: ${j.detail}` : `Failed: ${j.error}`;
@@ -218,14 +251,20 @@
       }
     };
 
-    $('downloadBtn').onclick = () => {
+    $('downloadBtn').onclick = async () => {
       if (!currentXml) return;
-      const blob = new Blob([currentXml], { type: 'application/xml' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'tally_voucher.xml';
-      a.click();
-      URL.revokeObjectURL(a.href);
+      $('tallyStatus').textContent = 'Saving XML...';
+      try {
+        const r = await fetch(`${API}/api/xml/save`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ xml: currentXml })
+        });
+        const j = await r.json();
+        $('tallyStatus').textContent = j.ok ? `Saved to ${j.path}` : `Save failed: ${j.error}`;
+      } catch (err) {
+        $('tallyStatus').textContent = `Save error: ${err.message}`;
+      }
     };
   </script>
 </body>
