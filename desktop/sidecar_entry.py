@@ -2,6 +2,7 @@
 import os
 import re
 import sys
+import threading
 from pathlib import Path
 
 
@@ -40,6 +41,13 @@ def api_info():
         "lan_ip": ip,
         "capture_url": f"http://{ip}:{port}/capture",
     }
+
+
+@backend_onnx.app.post("/api/shutdown")
+def api_shutdown():
+    """Stop the local backend server cleanly."""
+    threading.Timer(0.2, lambda: os._exit(0)).start()
+    return JSONResponse({"ok": True, "detail": "Backend shutting down"})
 
 
 @backend_onnx.app.post("/api/xml/save")

@@ -69,6 +69,7 @@
     <div class="badges">
       <span id="backendPill" class="pill">Backend: Starting...</span>
       <span id="tallyPill" class="pill">Tally (:9000): Checking...</span>
+      <button id="stopBackendBtn" class="btn danger" style="padding:4px 10px;font-size:12px;border-radius:999px;" type="button">Stop Backend</button>
     </div>
   </header>
 
@@ -217,6 +218,17 @@
 
     $('eduDateBtn').onclick = () => {
       $('voucherDate').value = '20260401';
+    };
+
+    $('stopBackendBtn').onclick = async () => {
+      $('stopBackendBtn').disabled = true;
+      try {
+        await fetch(`${API}/api/shutdown`, { method: 'POST' });
+      } catch {}
+      $('backendPill').textContent = 'Backend: Stopped';
+      $('backendPill').className = 'pill bad';
+      $('tallyPill').textContent = 'Tally (:9000): Offline';
+      $('tallyPill').className = 'pill bad';
     };
 
     $('clearBtn').onclick = () => {
