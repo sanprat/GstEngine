@@ -15,6 +15,19 @@
 
 ---
 
+## 🖥️ 1-Click Windows Desktop App (No Python / Terminal Required)
+
+For Windows users who want a single-click installation:
+
+1. Download **`GstEngine Desktop_2.0.0_x64-setup.exe`** from the **[GitHub Releases](https://github.com/sanprat/GstEngine/releases)** page.
+2. Double-click the `.exe` installer *(if Windows Defender SmartScreen appears, click **More info → Run anyway**)*.
+3. Open **GstEngine Desktop** from your Start Menu or Desktop:
+   * **Scan invoices** by dragging & dropping PDFs/images—or use the displayed **Phone Wireless Scanner** URL on your phone over local Wi-Fi.
+   * **Push directly to TallyPrime** (keep TallyPrime open with port `9000` enabled under *F1: Help → Settings → Connectivity → Client/Server configuration*), or click **Save Tally XML** to save `tally_voucher.xml` to your `Downloads` folder.
+   * *(Note: If upgrading/reinstalling, close **GstEngine Desktop** first before running the new installer.)*
+
+---
+
 ## 🚀 Quickstart: v2.0 Desktop Engine (95.95% F1)
 
 In real-world retail and distribution, shopkeepers and chartered accountants do not reconcile accounts on a 6-inch phone; they sit in front of **TallyPrime on Windows desktop PCs**. 

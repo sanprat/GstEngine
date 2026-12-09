@@ -131,6 +131,20 @@ def voucher_xml(invoice: dict, voucher_type: str = "Purchase", include_inventory
             entries.append(f"<AMOUNT>{_v(taxable)}</AMOUNT>")
             entries.append("</INVENTORYENTRIES.LIST>")
 
+    if (not entries or all("<AMOUNT>0.00</AMOUNT>" in e or "<AMOUNT>-0.00</AMOUNT>" in e for e in entries if "<AMOUNT>" in e)) and float(invoice.get("total") or 0) > 0:
+        entries = []
+        tot = float(invoice["total"])
+        entries.append("<ALLLEDGERENTRIES.LIST>")
+        entries.append(f"<LEDGERNAME>{party}</LEDGERNAME>")
+        entries.append("<ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>")
+        entries.append(f"<AMOUNT>-{_v(tot)}</AMOUNT>")
+        entries.append("</ALLLEDGERENTRIES.LIST>")
+        entries.append("<ALLLEDGERENTRIES.LIST>")
+        entries.append("<LEDGERNAME>Purchase Accounts</LEDGERNAME>")
+        entries.append("<ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>")
+        entries.append(f"<AMOUNT>{_v(tot)}</AMOUNT>")
+        entries.append("</ALLLEDGERENTRIES.LIST>")
+
     parts.extend(entries)
     parts.append("</VOUCHER>")
     parts.append("</TALLYMESSAGE>")
