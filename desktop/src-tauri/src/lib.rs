@@ -42,7 +42,8 @@ fn start_backend(app: tauri::AppHandle) -> Result<(), String> {
 #[tauri::command]
 fn stop_backend(app: tauri::AppHandle) {
     let state = app.state::<SidecarState>();
-    if let Some(child) = state.0.lock().unwrap().take() {
+    let child = state.0.lock().unwrap().take();
+    if let Some(child) = child {
         kill_sidecar(child);
     }
 }
@@ -65,7 +66,9 @@ pub fn run() {
 
     app.run(|app_handle, event| {
         if let RunEvent::Exit = event {
-            if let Some(child) = app_handle.state::<SidecarState>().0.lock().unwrap().take() {
+            let state = app_handle.state::<SidecarState>();
+            let child = state.0.lock().unwrap().take();
+            if let Some(child) = child {
                 kill_sidecar(child);
             }
         }
