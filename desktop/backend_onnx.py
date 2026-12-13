@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -255,12 +256,49 @@ def process(words, boxes, source="upload"):
 
     out = {"fields": fields, "source": source}
     try:
-        from extract_to_tally import record_to_import_xml, record_to_invoice
+        from extract_to_tally import find_valid_gstin, record_to_import_xml, record_to_invoice
+        from tally_xml import build_import
 
         invoice = record_to_invoice(record)
+        raw_text = " ".join(str(w) for w in words)
+
+        if not invoice.get("gstin_supplier"):
+            g = find_valid_gstin(raw_text)
+            if g:
+                invoice["gstin_supplier"] = g
+                fields.append(("SELLER_GSTIN", g))
+
+        if not invoice.get("date"):
+            dm = re.search(r"\b(\d{1,2}[-/]\d{1,2}[-/]\d{2,4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})\b", raw_text)
+            if dm:
+                invoice["date"] = dm.group(1)
+                fields.append(("INVOICE_DATE", dm.group(1)))
+
+        if not invoice.get("place_of_supply") and invoice.get("gstin_supplier"):
+            invoice["place_of_supply"] = invoice["gstin_supplier"][:2]
+
+        if float(invoice.get("cgst_total") or 0) == 0 and float(invoice.get("sgst_total") or 0) == 0 and float(invoice.get("igst_total") or 0) == 0:
+            for key, pat in (
+                ("cgst_total", r"\bCGST\b[^0-9]{0,25}(?:@\s*\d+(?:\.\d+)?%[^0-9]{0,15})?([0-9,]+\.\d{2})"),
+                ("sgst_total", r"\bSGST\b[^0-9]{0,25}(?:@\s*\d+(?:\.\d+)?%[^0-9]{0,15})?([0-9,]+\.\d{2})"),
+                ("igst_total", r"\bIGST\b[^0-9]{0,25}(?:@\s*\d+(?:\.\d+)?%[^0-9]{0,15})?([0-9,]+\.\d{2})"),
+            ):
+                matches = re.findall(pat, raw_text, re.IGNORECASE)
+                if matches:
+                    val = float(matches[-1].replace(",", ""))
+                    if 0 < val < float(invoice.get("total") or 1e12):
+                        invoice[key] = val
+                        fields.append((key.replace("_total", "_amount").upper(), f"{val:,.2f}"))
+
+        tot_v = float(invoice.get("total") or 0)
+        tax_sum = float(invoice.get("cgst_total") or 0) + float(invoice.get("sgst_total") or 0) + float(invoice.get("igst_total") or 0)
+        if tot_v > tax_sum:
+            invoice["taxable_total"] = round(tot_v - tax_sum, 2)
+        else:
+            invoice["taxable_total"] = round(sum(float(it.get("taxable") or 0) for it in invoice.get("items", [])), 2)
+
         out["invoice"] = invoice
-        _inv2, xml = record_to_import_xml(record, "Purchase")
-        out["xml"] = xml
+        out["xml"] = build_import(invoice, voucher_type="Purchase")
     except Exception as e:
         out["xml_error"] = str(e)
     return out

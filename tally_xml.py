@@ -63,12 +63,25 @@ def voucher_xml(invoice: dict, voucher_type: str = "Purchase", include_inventory
         pos = str(invoice.get("place_of_supply", ""))[:2]
         is_inter = bool(sup_state and pos and sup_state != pos)
 
+    sup_gstin = escape(str(invoice.get("gstin_supplier", "")).strip().upper())
+    pos_raw = str(invoice.get("place_of_supply", "")).strip()
+    try:
+        from gst_validator import STATE_CODES
+        pos_name = STATE_CODES.get(pos_raw[:2], pos_raw)
+    except Exception:
+        pos_name = pos_raw
+
     parts = [f'<TALLYMESSAGE xmlns:UDF="TallyUDF">',
              f'<VOUCHER REMOTEID="{remote_id}" VCHTYPE="{escape(voucher_type)}" ACTION="Create" OBJVIEW="Accounting Voucher View">',
              f"<DATE>{date_s}</DATE>",
              f"<EFFECTIVEDATE>{date_s}</EFFECTIVEDATE>",
              f"<VOUCHERTYPENAME>{escape(voucher_type)}</VOUCHERTYPENAME>",
              f"<VOUCHERNUMBER>{inv_no}</VOUCHERNUMBER>",
+             f"<REFERENCE>{inv_no}</REFERENCE>",
+             f"<REFERENCEDATE>{date_s}</REFERENCEDATE>",
+             f"<PARTYLEDGERNAME>{party}</PARTYLEDGERNAME>",
+             (f"<PARTYGSTIN>{sup_gstin}</PARTYGSTIN>" if sup_gstin else ""),
+             (f"<PLACEOFSUPPLY>{escape(pos_name)}</PLACEOFSUPPLY>" if pos_name else ""),
              f"<NARRATION>{narration}</NARRATION>",
              "<PERSISTEDVIEW>Accounting Voucher View</PERSISTEDVIEW>"]
 
@@ -87,29 +100,29 @@ def voucher_xml(invoice: dict, voucher_type: str = "Purchase", include_inventory
         elif not is_inter and cgst_amt is not None and sgst_amt is not None:
             total = round(taxable + float(cgst_amt) + float(sgst_amt), 2)
 
-        # Party line: credit for Purchase (we owe them), amount negative in Tally convention
+        # Party line: Credit for Purchase (positive = Cr in Tally XML)
         entries.append("<ALLLEDGERENTRIES.LIST>")
         entries.append(f"<LEDGERNAME>{party}</LEDGERNAME>")
-        entries.append("<ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>")
-        entries.append(f"<AMOUNT>-{_v(total)}</AMOUNT>")
+        entries.append("<ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>")
+        entries.append(f"<AMOUNT>{_v(total)}</AMOUNT>")
         entries.append("</ALLLEDGERENTRIES.LIST>")
 
-        # Item taxable line
+        # Item taxable line: Debit for Purchase (negative = Dr in Tally XML)
         ledger = escape(str(it.get("purchase_ledger", "Purchase Accounts")))
         entries.append("<ALLLEDGERENTRIES.LIST>")
         entries.append(f"<LEDGERNAME>{ledger}</LEDGERNAME>")
-        entries.append("<ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>")
-        entries.append(f"<AMOUNT>{_v(taxable)}</AMOUNT>")
+        entries.append("<ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>")
+        entries.append(f"<AMOUNT>-{_v(taxable)}</AMOUNT>")
         entries.append("</ALLLEDGERENTRIES.LIST>")
 
-        # Tax ledger(s)
+        # Tax ledger(s): Debit (negative = Dr)
         if is_inter:
             tax_name = escape(str(it.get("igst_ledger", "IGST")))
             tax_amt = float(igst_amt) if igst_amt is not None else gst_amt
             entries.append("<ALLLEDGERENTRIES.LIST>")
             entries.append(f"<LEDGERNAME>{tax_name}</LEDGERNAME>")
-            entries.append("<ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>")
-            entries.append(f"<AMOUNT>{_v(tax_amt)}</AMOUNT>")
+            entries.append("<ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>")
+            entries.append(f"<AMOUNT>-{_v(tax_amt)}</AMOUNT>")
             entries.append("</ALLLEDGERENTRIES.LIST>")
         else:
             cg = escape(str(it.get("cgst_ledger", "CGST")))
@@ -119,8 +132,8 @@ def voucher_xml(invoice: dict, voucher_type: str = "Purchase", include_inventory
             for name, amt in ((cg, cg_v), (sg, sg_v)):
                 entries.append("<ALLLEDGERENTRIES.LIST>")
                 entries.append(f"<LEDGERNAME>{name}</LEDGERNAME>")
-                entries.append("<ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>")
-                entries.append(f"<AMOUNT>{_v(amt)}</AMOUNT>")
+                entries.append("<ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>")
+                entries.append(f"<AMOUNT>-{_v(amt)}</AMOUNT>")
                 entries.append("</ALLLEDGERENTRIES.LIST>")
 
         if include_inventory:
@@ -134,16 +147,32 @@ def voucher_xml(invoice: dict, voucher_type: str = "Purchase", include_inventory
     if (not entries or all("<AMOUNT>0.00</AMOUNT>" in e or "<AMOUNT>-0.00</AMOUNT>" in e for e in entries if "<AMOUNT>" in e)) and float(invoice.get("total") or 0) > 0:
         entries = []
         tot = float(invoice["total"])
+        cg_v = round(float(invoice.get("cgst_total") or 0), 2)
+        sg_v = round(float(invoice.get("sgst_total") or 0), 2)
+        ig_v = round(float(invoice.get("igst_total") or 0), 2)
+        taxable_v = round(tot - cg_v - sg_v - ig_v, 2)
+        if taxable_v <= 0:
+            cg_v = sg_v = ig_v = 0.0
+            taxable_v = tot
+
+        purchase_ledger = escape(str(invoice.get("purchase_ledger", "Purchase Accounts")))
         entries.append("<ALLLEDGERENTRIES.LIST>")
         entries.append(f"<LEDGERNAME>{party}</LEDGERNAME>")
-        entries.append("<ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>")
-        entries.append(f"<AMOUNT>-{_v(tot)}</AMOUNT>")
-        entries.append("</ALLLEDGERENTRIES.LIST>")
-        entries.append("<ALLLEDGERENTRIES.LIST>")
-        entries.append("<LEDGERNAME>Purchase Accounts</LEDGERNAME>")
         entries.append("<ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>")
         entries.append(f"<AMOUNT>{_v(tot)}</AMOUNT>")
         entries.append("</ALLLEDGERENTRIES.LIST>")
+        entries.append("<ALLLEDGERENTRIES.LIST>")
+        entries.append(f"<LEDGERNAME>{purchase_ledger}</LEDGERNAME>")
+        entries.append("<ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>")
+        entries.append(f"<AMOUNT>-{_v(taxable_v)}</AMOUNT>")
+        entries.append("</ALLLEDGERENTRIES.LIST>")
+        for tax_name, tax_amt in (("CGST", cg_v), ("SGST", sg_v), ("IGST", ig_v)):
+            if tax_amt > 0:
+                entries.append("<ALLLEDGERENTRIES.LIST>")
+                entries.append(f"<LEDGERNAME>{tax_name}</LEDGERNAME>")
+                entries.append("<ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>")
+                entries.append(f"<AMOUNT>-{_v(tax_amt)}</AMOUNT>")
+                entries.append("</ALLLEDGERENTRIES.LIST>")
 
     parts.extend(entries)
     parts.append("</VOUCHER>")

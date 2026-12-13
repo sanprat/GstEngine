@@ -63,14 +63,39 @@ async def api_xml_save(payload: dict):
     return JSONResponse({"ok": True, "path": str(out_path)})
 
 
+def _build_from_invoice(payload: dict) -> str:
+    from tally_xml import build_import
+
+    inv = payload.get("invoice") or {}
+    include_inv = bool(payload.get("include_inventory", False))
+    company = str(payload.get("company", "")).strip()
+    return build_import(inv, voucher_type="Purchase", company=company, include_inventory=include_inv)
+
+
+@backend_onnx.app.post("/api/tally/build")
+async def api_tally_build(payload: dict):
+    """Rebuild Tally XML from edited invoice fields in the UI."""
+    try:
+        xml = _build_from_invoice(payload)
+        return JSONResponse({"ok": True, "xml": xml})
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
+
+
 @backend_onnx.app.post("/api/tally/push")
 async def api_tally_push(payload: dict):
-    """Push XML to TallyPrime :9000 with optional date override and parsed Tally status."""
+    """Push XML (or edited invoice) to TallyPrime :9000 with parsed Tally status."""
     from tally_client import parse_result, post_xml
 
     host = os.environ.get("TALLY_HOST", "127.0.0.1")
     port = int(os.environ.get("TALLY_PORT", "9000"))
     xml = payload.get("xml", "")
+    if payload.get("invoice"):
+        try:
+            xml = _build_from_invoice(payload)
+        except Exception as e:
+            return JSONResponse({"ok": False, "error": f"XML build error: {e}"}, status_code=400)
+
     override_date = re.sub(r"[^0-9]", "", str(payload.get("override_date", "")))
 
     if not xml:
@@ -79,6 +104,7 @@ async def api_tally_push(payload: dict):
     if len(override_date) == 8:
         xml = re.sub(r"<DATE>[^<]*</DATE>", f"<DATE>{override_date}</DATE>", xml)
         xml = re.sub(r"<EFFECTIVEDATE>[^<]*</EFFECTIVEDATE>", f"<EFFECTIVEDATE>{override_date}</EFFECTIVEDATE>", xml)
+        xml = re.sub(r"<REFERENCEDATE>[^<]*</REFERENCEDATE>", f"<REFERENCEDATE>{override_date}</REFERENCEDATE>", xml)
 
     try:
         resp = post_xml(xml, host=host, port=port)
@@ -91,6 +117,7 @@ async def api_tally_push(payload: dict):
         return JSONResponse({
             "ok": True,
             "detail": f"Tally imported — Created: {created}, Altered: {altered}, Ignored: {ignored}",
+            "xml": xml,
             "result": res,
         })
     except Exception as e:
