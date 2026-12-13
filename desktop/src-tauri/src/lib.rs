@@ -19,20 +19,44 @@ fn kill_sidecar(child: CommandChild) {
     let _ = child.kill();
 }
 
+fn spawn_sidecar(app: &tauri::AppHandle) -> Result<(), String> {
+    let state = app.state::<SidecarState>();
+    let mut guard = state.0.lock().unwrap();
+    if let Some(old) = guard.take() {
+        kill_sidecar(old);
+    }
+    let sidecar = app.shell().sidecar("gst-backend").map_err(|e| e.to_string())?;
+    let (_rx, child) = sidecar.spawn().map_err(|e| e.to_string())?;
+    *guard = Some(child);
+    Ok(())
+}
+
+#[tauri::command]
+fn start_backend(app: tauri::AppHandle) -> Result<(), String> {
+    std::thread::spawn(move || {
+        let _ = spawn_sidecar(&app);
+    });
+    Ok(())
+}
+
+#[tauri::command]
+fn stop_backend(app: tauri::AppHandle) {
+    let state = app.state::<SidecarState>();
+    if let Some(child) = state.0.lock().unwrap().take() {
+        kill_sidecar(child);
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .manage(SidecarState(Mutex::new(None)))
+        .invoke_handler(tauri::generate_handler![start_backend, stop_backend])
         .setup(|app| {
             let handle = app.handle().clone();
             std::thread::spawn(move || {
-                if let Ok(sidecar) = handle.shell().sidecar("gst-backend") {
-                    if let Ok((_rx, child)) = sidecar.spawn() {
-                        let state = handle.state::<SidecarState>();
-                        *state.0.lock().unwrap() = Some(child);
-                    }
-                }
+                let _ = spawn_sidecar(&handle);
             });
             Ok(())
         })
