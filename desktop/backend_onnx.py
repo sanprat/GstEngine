@@ -6,6 +6,7 @@ import json
 import os
 import re
 import sys
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -228,6 +229,47 @@ def ocr_image(data: bytes):
     return words, boxes
 
 
+def _parse_date_yyyymmdd(raw: str) -> str:
+    s = raw.strip()
+    for fmt in ("%d-%b-%Y", "%d/%b/%Y", "%d %b %Y", "%d-%B-%Y", "%d %B %Y", "%d-%m-%Y", "%d/%m-%Y", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(s, fmt).strftime("%Y%m%d")
+        except ValueError:
+            pass
+    return ""
+
+
+def _fallback_items_from_text(raw_text: str) -> list[dict]:
+    """Extract structured line items when ONNX misses table rows."""
+    items = []
+    pat = re.compile(
+        r"\b\d+\s+([A-Za-z0-9][^|\n]{3,70}?)\s+(\d{4,8})\s+(\d+(?:\.\d+)?)\s+"
+        r"(?:PCS|NOS|SET|UNIT|KG|MTR|BOX|EA)\s+([0-9,]+\.\d{2})\s+(?:[0-9,]+\.\d{2}|-)\s+"
+        r"([0-9,]+\.\d{2})\s+([0-9,]+\.\d{2})\s+([0-9,]+\.\d{2})\s+([0-9,]+\.\d{2})",
+        re.IGNORECASE,
+    )
+    for m in pat.finditer(raw_text):
+        desc = " ".join(m.group(1).split())
+        hsn = m.group(2)
+        qty = float(m.group(3))
+        rate = float(m.group(4).replace(",", ""))
+        taxable = float(m.group(5).replace(",", ""))
+        cgst = float(m.group(6).replace(",", ""))
+        sgst = float(m.group(7).replace(",", ""))
+        gst_rate = round(((cgst + sgst) / taxable) * 100.0, 2) if taxable > 0 else 18.0
+        items.append({
+            "desc": desc,
+            "hsn": hsn,
+            "qty": qty,
+            "rate": rate,
+            "taxable": taxable,
+            "gst_rate": gst_rate,
+            "cgst_amt": cgst,
+            "sgst_amt": sgst,
+        })
+    return items
+
+
 def process(words, boxes, source="upload"):
     labels = predict_labels(words, boxes)
     record = {
@@ -256,32 +298,59 @@ def process(words, boxes, source="upload"):
 
     out = {"fields": fields, "source": source}
     try:
-        from extract_to_tally import find_valid_gstin, record_to_import_xml, record_to_invoice
+        from extract_to_tally import find_valid_gstin, record_to_invoice
         from tally_xml import build_import
 
         invoice = record_to_invoice(record)
         raw_text = " ".join(str(w) for w in words)
 
+        # 1. Supplier GSTIN (Mod-36 valid first, then strict 15-char GSTIN regex)
         if not invoice.get("gstin_supplier"):
             g = find_valid_gstin(raw_text)
+            if not g:
+                gm = re.search(r"\b(\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z])\b", raw_text.upper())
+                g = gm.group(1) if gm else ""
             if g:
                 invoice["gstin_supplier"] = g
                 fields.append(("SELLER_GSTIN", g))
 
-        if not invoice.get("date"):
-            dm = re.search(r"\b(\d{1,2}[-/]\d{1,2}[-/]\d{2,4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})\b", raw_text)
-            if dm:
-                invoice["date"] = dm.group(1)
-                fields.append(("INVOICE_DATE", dm.group(1)))
-
-        if not invoice.get("place_of_supply") and invoice.get("gstin_supplier"):
+        # 2. Place of Supply
+        pm = re.search(r"Place\s+of\s+Supply\s*[:\-]?\s*(\d{2})\b", raw_text, re.IGNORECASE)
+        if pm:
+            invoice["place_of_supply"] = pm.group(1)
+        elif not invoice.get("place_of_supply") and invoice.get("gstin_supplier"):
             invoice["place_of_supply"] = invoice["gstin_supplier"][:2]
 
+        # 3. Invoice Number (prefer explicit Invoice Number label over IFSC-like codes)
+        im = re.search(
+            r"Invoice\s*(?:No|Number|#)\.?\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-/]{3,24})",
+            raw_text,
+            re.IGNORECASE,
+        )
+        if im:
+            cand_inv = im.group(1).strip()
+            if cand_inv.upper() not in {"DATE", "NUMBER"}:
+                invoice["invoice_no"] = cand_inv
+                fields.append(("INVOICE_NUMBER", cand_inv))
+
+        # 4. Invoice Date (DD-MMM-YYYY, DD/MM/YYYY, etc.)
+        dm = re.search(
+            r"(?:Invoice\s*Date\s*[:\-]?\s*)?(\d{1,2}[-/\s](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[-/\s]\d{2,4}|\d{1,2}[-/]\d{1,2}[-/]\d{4})",
+            raw_text,
+            re.IGNORECASE,
+        )
+        if dm:
+            parsed_dt = _parse_date_yyyymmdd(dm.group(1))
+            if parsed_dt:
+                invoice["date"] = parsed_dt
+                fields.append(("INVOICE_DATE", parsed_dt))
+
+        # 5. Tax amounts (handles "CGST 9%): INR 75,354.75" and "CGST @ 9% 75,354.75")
         if float(invoice.get("cgst_total") or 0) == 0 and float(invoice.get("sgst_total") or 0) == 0 and float(invoice.get("igst_total") or 0) == 0:
             for key, pat in (
-                ("cgst_total", r"\bCGST\b[^0-9]{0,25}(?:@\s*\d+(?:\.\d+)?%[^0-9]{0,15})?([0-9,]+\.\d{2})"),
-                ("sgst_total", r"\bSGST\b[^0-9]{0,25}(?:@\s*\d+(?:\.\d+)?%[^0-9]{0,15})?([0-9,]+\.\d{2})"),
-                ("igst_total", r"\bIGST\b[^0-9]{0,25}(?:@\s*\d+(?:\.\d+)?%[^0-9]{0,15})?([0-9,]+\.\d{2})"),
+                ("cgst_total", r"\bCGST\b[^\n]{0,30}?([0-9,]+\.\d{2})"),
+                ("sgst_total", r"\bSGST\b[^\n]{0,30}?([0-9,]+\.\d{2})"),
+                ("igst_total", r"\bIGST\b[^\n]{0,30}?([0-9,]+\.\d{2})"),
             ):
                 matches = re.findall(pat, raw_text, re.IGNORECASE)
                 if matches:
@@ -289,6 +358,12 @@ def process(words, boxes, source="upload"):
                     if 0 < val < float(invoice.get("total") or 1e12):
                         invoice[key] = val
                         fields.append((key.replace("_total", "_amount").upper(), f"{val:,.2f}"))
+
+        # 6. Line items fallback
+        if not invoice.get("items"):
+            fallback_items = _fallback_items_from_text(raw_text)
+            if fallback_items:
+                invoice["items"] = fallback_items
 
         tot_v = float(invoice.get("total") or 0)
         tax_sum = float(invoice.get("cgst_total") or 0) + float(invoice.get("sgst_total") or 0) + float(invoice.get("igst_total") or 0)
